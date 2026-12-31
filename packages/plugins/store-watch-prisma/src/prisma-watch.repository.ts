@@ -71,20 +71,30 @@ export class PrismaWatchRepository implements WatchRepository {
 
   async healthCheck(): Promise<boolean> {
     try {
-      // Connectivity alone is insufficient: the scheduler cannot operate
-      // until watcher migrations have created its durable tables.
-      await this.prisma.$queryRaw(
-        Prisma.sql`SELECT "targetHealth", "notificationRoutes", "roleFamilies" FROM "JobWatch" LIMIT 0`,
-      );
-      await this.prisma.$queryRaw(
-        Prisma.sql`SELECT "sourceTargetKey", "locations", "canonicalEpisodeKey", "canonicalEpisodeStartedAt" FROM "ObservedJob" LIMIT 0`,
-      );
-      await this.prisma.$queryRaw(
-        Prisma.sql`SELECT "canonicalEpisodeKey", "sourceTargetKey", "notificationSuppressionReason" FROM "WatchMatch" LIMIT 0`,
-      );
-      await this.prisma.$queryRaw(
-        Prisma.sql`SELECT "targetResults", "coverageDegraded" FROM "WatchRun" LIMIT 0`,
-      );
+      // PostgreSQL resolves every required column and checks SELECT privileges
+      // in one statement. The final LIMIT applies to the entire union.
+      await this.prisma.$queryRaw(Prisma.sql`
+        SELECT 1 FROM (
+          SELECT "targetHealth", "notificationRoutes", "roleFamilies"
+          FROM "JobWatch"
+        ) AS watches
+        UNION ALL
+        SELECT 1 FROM (
+          SELECT "sourceTargetKey", "locations", "canonicalEpisodeKey", "canonicalEpisodeStartedAt"
+          FROM "ObservedJob"
+        ) AS jobs
+        UNION ALL
+        SELECT 1 FROM (
+          SELECT "canonicalEpisodeKey", "sourceTargetKey", "notificationSuppressionReason"
+          FROM "WatchMatch"
+        ) AS matches
+        UNION ALL
+        SELECT 1 FROM (
+          SELECT "targetResults", "coverageDegraded"
+          FROM "WatchRun"
+        ) AS runs
+        LIMIT 0
+      `);
       return true;
     } catch {
       return false;
