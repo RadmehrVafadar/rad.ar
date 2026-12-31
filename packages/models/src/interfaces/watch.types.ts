@@ -543,6 +543,8 @@ export interface WatchRepository {
   getMatch(id: string): Promise<WatchMatch | null>;
   updateMatch(id: string, patch: Partial<WatchMatch>): Promise<WatchMatch>;
   listMatches(query: WatchMatchQuery): Promise<Page<WatchMatch>>;
+  /** Same total as listMatches, independent of pagination. */
+  countMatches?(query: WatchMatchQuery): Promise<number>;
   hasNotification(idempotencyKey: string): Promise<boolean>;
   enqueueNotification(
     input: CreateNotificationDeliveryInput,
@@ -559,6 +561,12 @@ export interface WatchRepository {
   listNotifications(
     query: NotificationDeliveryQuery,
   ): Promise<Page<NotificationDelivery>>;
+  /** Same total as listNotifications, independent of pagination. */
+  countNotifications?(query: NotificationDeliveryQuery): Promise<number>;
+  /** Same ordering and bounds as listNotifications, without the total. */
+  listNotificationItems?(
+    query: NotificationDeliveryQuery,
+  ): Promise<NotificationDelivery[]>;
   recordNotification(input: RecordNotificationInput): Promise<void>;
   listDigestMatches(
     watchId: string,

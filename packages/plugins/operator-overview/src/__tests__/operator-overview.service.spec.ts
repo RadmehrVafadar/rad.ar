@@ -25,12 +25,14 @@ describe("OperatorOverviewService", () => {
   function build(
     workerState: "healthy" | "unhealthy" | "unavailable" = "healthy",
     databaseHealthy = true,
+    queries: Partial<WatchRepository> = {},
   ) {
     const repository = {
       healthCheck: jest.fn().mockResolvedValue(databaseHealthy),
       listWatches: jest.fn().mockResolvedValue([watch]),
       listMatches: jest.fn().mockResolvedValue({ total: 4 }),
       listNotifications: jest.fn().mockResolvedValue({ total: 2 }),
+      ...queries,
     } as unknown as WatchRepository;
     const secrets = {
       list: jest.fn().mockResolvedValue([
@@ -93,6 +95,41 @@ describe("OperatorOverviewService", () => {
         recentMatches: 4,
         failedDeliveries: 2,
       },
+    });
+  });
+
+  it("counts the same 24-hour window without loading either page", async () => {
+    const queries = {
+      countMatches: jest.fn().mockResolvedValue(7),
+      countNotifications: jest.fn().mockResolvedValue(3),
+      listMatches: jest.fn().mockResolvedValue({ total: 7 }),
+      listNotifications: jest.fn().mockResolvedValue({ total: 3 }),
+    };
+    const result = await build("healthy", true, queries).getOverview();
+    const since = new Date(Date.parse(result.generatedAt) - 86_400_000);
+
+    expect(result.counts).toMatchObject({
+      recentMatches: 7,
+      failedDeliveries: 3,
+    });
+    expect(queries.countMatches).toHaveBeenCalledWith({ matchedAfter: since });
+    expect(queries.countNotifications).toHaveBeenCalledWith({
+      status: "failed",
+      createdAfter: since,
+    });
+    expect(queries.listMatches).not.toHaveBeenCalled();
+    expect(queries.listNotifications).not.toHaveBeenCalled();
+  });
+
+  it("keeps the other count when one optional query fails", async () => {
+    const queries = {
+      countMatches: jest.fn().mockRejectedValue(new Error("timeout")),
+      listNotifications: jest.fn().mockResolvedValue({ total: 2 }),
+    };
+    const result = await build("healthy", true, queries).getOverview();
+    expect(result.counts).toMatchObject({
+      recentMatches: 0,
+      failedDeliveries: 2,
     });
   });
 

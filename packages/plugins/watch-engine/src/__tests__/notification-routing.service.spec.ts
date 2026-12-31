@@ -171,6 +171,43 @@ describe("notification routing", () => {
     });
   });
 
+  it.each(["items", "page"])(
+    "retries a due delivery using the %s reader",
+    async (reader) => {
+      const repository = new InMemoryWatchRepository();
+      const watch = await repository.createWatch({});
+      const { match } = await persistedMessageParts(repository, watch);
+      const { delivery } = await repository.enqueueNotification({
+        idempotencyKey: "retry",
+        watchMatchId: match.id,
+        notificationType: "urgent",
+        channel: "discord",
+        provider: "discord",
+        destinationRef: "primary",
+        status: "pending",
+      });
+      const page = jest.spyOn(repository, "listNotifications");
+      const listNotificationItems = jest.fn().mockResolvedValue([delivery]);
+      if (reader === "items") Object.assign(repository, { listNotificationItems });
+      const provider = successfulProvider();
+      const dispatcher = dispatcherFor(repository, provider);
+
+      await expect(dispatcher.processDue(3)).resolves.toEqual({
+        processed: 1,
+        sent: 1,
+      });
+      expect(provider.send).toHaveBeenCalledTimes(1);
+      expect(page).toHaveBeenCalledTimes(reader === "items" ? 0 : 1);
+      const read = reader === "items" ? listNotificationItems : page;
+      expect(read).toHaveBeenCalledWith({
+        status: "pending",
+        readyAt: new Date("2026-08-04T12:00:00.000Z"),
+        offset: 0,
+        limit: 3,
+      });
+    },
+  );
+
   it("keeps route delivery idempotent across notification band changes", async () => {
     const repository = new InMemoryWatchRepository();
     const watch = await repository.createWatch({

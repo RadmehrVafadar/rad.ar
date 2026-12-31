@@ -466,6 +466,10 @@ export class PrismaWatchRepository implements WatchRepository {
     return mapMatch(row);
   }
 
+  async countMatches(query: WatchMatchQuery): Promise<number> {
+    return this.prisma.watchMatch.count({ where: watchMatchWhere(query) });
+  }
+
   async listMatches(query: WatchMatchQuery): Promise<Page<WatchMatch>> {
     const { offset, limit } = pageBounds(query);
     const where = watchMatchWhere(query);
@@ -621,21 +625,34 @@ export class PrismaWatchRepository implements WatchRepository {
     return row ? mapDelivery(row) : null;
   }
 
+  async countNotifications(query: NotificationDeliveryQuery): Promise<number> {
+    return this.prisma.notificationDelivery.count({
+      where: notificationWhere(query),
+    });
+  }
+
+  async listNotificationItems(
+    query: NotificationDeliveryQuery,
+  ): Promise<NotificationDelivery[]> {
+    const { offset, limit } = pageBounds(query);
+    const rows = await this.prisma.notificationDelivery.findMany({
+      where: notificationWhere(query),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: offset,
+      take: limit,
+    });
+    return rows.map(mapDelivery);
+  }
+
   async listNotifications(
     query: NotificationDeliveryQuery,
   ): Promise<Page<NotificationDelivery>> {
     const { offset, limit } = pageBounds(query);
-    const where = notificationWhere(query);
-    const [total, rows] = await Promise.all([
-      this.prisma.notificationDelivery.count({ where }),
-      this.prisma.notificationDelivery.findMany({
-        where,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        skip: offset,
-        take: limit,
-      }),
+    const [total, items] = await Promise.all([
+      this.countNotifications(query),
+      this.listNotificationItems(query),
     ]);
-    return page(rows.map(mapDelivery), total, offset, limit);
+    return page(items, total, offset, limit);
   }
 
   async recordNotification(input: RecordNotificationInput): Promise<void> {

@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "crypto";
 import {
   JobNotificationMessage,
   NotificationDelivery,
+  NotificationDeliveryQuery,
   NotificationDestination,
   NotificationProvider,
   NotificationResult,
@@ -110,16 +111,19 @@ export class NotificationDispatcher {
 
   /** Retry outbox rows left pending by failures or process restarts. */
   async processDue(limit = 25): Promise<{ processed: number; sent: number }> {
-    const page = await this.repo.listNotifications({
+    const query: NotificationDeliveryQuery = {
       status: "pending",
       readyAt: this.options.now(),
       offset: 0,
       limit,
-    });
+    };
+    const items = this.repo.listNotificationItems
+      ? await this.repo.listNotificationItems(query)
+      : (await this.repo.listNotifications(query)).items;
     let processed = 0;
     let sent = 0;
 
-    for (const delivery of page.items) {
+    for (const delivery of items) {
       const message = await this.rehydrate(delivery);
       if (!message) {
         await this.failUnrecoverable(
