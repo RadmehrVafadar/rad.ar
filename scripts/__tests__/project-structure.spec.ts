@@ -103,6 +103,28 @@ it('discovers nested workspace packages and maps every plugin entrypoint', () =>
   expect(missing).toEqual([]);
 });
 
+it('resolves standard source entrypoints through one exact Jest mapping', () => {
+  const { moduleNameMapper } = require('../../jest.config');
+  const rules = Object.keys(moduleNameMapper).map(
+    (pattern) => new RegExp(pattern),
+  );
+  const sourceRules = new Set<RegExp | undefined>();
+  const paths: Record<string, string[]> = config.compilerOptions.paths;
+  for (const [alias, targets] of Object.entries(paths)) {
+    const source = /^@rad-ar\/(source-[a-z0-9-]+)$/.exec(alias)?.[1];
+    if (!source || targets.length !== 1) continue;
+    const entry = `packages/plugins/${source}/src/index.ts`;
+    if (targets[0] !== entry) continue;
+    sourceRules.add(rules.find((rule) => rule.test(alias)));
+    expect(require.resolve(alias)).toBe(path.resolve(root, entry));
+  }
+  expect(sourceRules.has(undefined)).toBe(false);
+  expect(sourceRules.size).toBe(1);
+  expect(
+    rules.some((rule) => rule.test('@rad-ar/source-unregistered-for-test')),
+  ).toBe(false);
+});
+
 it('keeps browser imports outside all server entrypoints', () => {
   const entry = path.join(
     root,
