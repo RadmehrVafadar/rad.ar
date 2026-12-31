@@ -52,7 +52,6 @@ jobs:
         run: npx jest --testPathPatterns 'scripts/__tests__/(docs-lint|ci-contracts|deployment-contracts|node-compatibility)' --verbose
 
   build:
-    needs: [lint, docs-lint]
     name: Build & Type-Check
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -92,7 +91,7 @@ jobs:
     name: Test (Health & Smoke)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: build
+    needs: [lint, docs-lint, build]
 
     steps:
       - name: Checkout
@@ -114,7 +113,7 @@ jobs:
     name: Test (E2E - Live APIs)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: build
+    needs: [lint, docs-lint, build]
     continue-on-error: true
 
     steps:
@@ -169,7 +168,7 @@ jobs:
     name: Test (Feature Plugins)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: build
+    needs: [lint, docs-lint, build]
 
     steps:
       - name: Checkout
@@ -199,7 +198,7 @@ jobs:
     name: Docker Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: build
+    needs: [lint, docs-lint, build]
 
     steps:
       - name: Checkout
