@@ -13,6 +13,9 @@ Source fixture tests run across 12 Jest shards, each with a 10-minute test-step 
 They start alongside lint and documentation checks because they execute TypeScript directly and do not consume build artifacts.
 All fixture shards run even if another shard fails and retain the source suite's existing non-blocking status.
 The source test configuration transpiles files independently to avoid repeatedly constructing the entire TypeScript project for each suite.
+Jest groups registered source aliases from `tsconfig.base.json` into one rule so each import avoids scanning thousands of package names.
+Only aliases with the standard plugin entrypoint share the rule.
+Custom paths continue to use the TypeScript mapping.
 Application type checking remains in the build job.
 
 Live source E2E tests are excluded from the fixture configuration.
