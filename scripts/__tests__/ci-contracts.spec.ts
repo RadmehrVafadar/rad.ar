@@ -19,6 +19,17 @@ it("bounds every workflow job and cancels superseded runs", () => {
   }
 });
 
+it("builds alongside lint and waits for all three checks before dependent jobs", () => {
+  const { jobs } = workflow("ci.yml");
+  const checks = ["lint", "docs-lint", "build"];
+  for (const id of checks) {
+    expect(jobs[id].needs).toBeUndefined();
+  }
+  for (const id of ["test-fast", "test-e2e", "test-feature-plugins", "docker"]) {
+    expect(new Set(jobs[id].needs)).toEqual(new Set(checks));
+  }
+});
+
 it("shards fixture coverage without running live source E2E tests in PRs", () => {
   const job = workflow("ci.yml").jobs["test-sources"];
   expect(job.strategy.matrix.shard).toEqual(

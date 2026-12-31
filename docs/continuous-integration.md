@@ -6,6 +6,8 @@ Pull requests to prod run bounded validation jobs, with source fixtures separate
 
 Node-based validation uses Node 22.23.1 to match the Mac Mini runtime.
 The lint job also runs `npm audit --audit-level=moderate` against all workspace dependencies, including development tools.
+The build starts alongside lint and documentation checks because it uses its own checkout and dependencies.
+Health, live API and CLI, feature plugin, and Docker jobs wait for all three checks to pass.
 
 Every workflow job has a timeout of at most 15 minutes.
 New pushes cancel superseded runs on the same branch.
