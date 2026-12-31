@@ -20,12 +20,34 @@ describe("PrismaWatchRepository", () => {
     );
   });
 
-  it("requires the role-family migration in the repository health check", async () => {
+  it("checks every required watcher column in one zero-row query", async () => {
     const queryRaw = jest.fn().mockResolvedValue([]);
     const repository = makeRepository({ $queryRaw: queryRaw });
 
     await expect(repository.healthCheck()).resolves.toBe(true);
-    expect(JSON.stringify(queryRaw.mock.calls[0][0])).toContain("roleFamilies");
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    const sql = queryRaw.mock.calls[0][0].text.replace(/\s+/g, " ").trim();
+    expect(sql).toContain(
+      'SELECT "targetHealth", "notificationRoutes", "roleFamilies" FROM "JobWatch"',
+    );
+    expect(sql).toContain(
+      'SELECT "sourceTargetKey", "locations", "canonicalEpisodeKey", "canonicalEpisodeStartedAt" FROM "ObservedJob"',
+    );
+    expect(sql).toContain(
+      'SELECT "canonicalEpisodeKey", "sourceTargetKey", "notificationSuppressionReason" FROM "WatchMatch"',
+    );
+    expect(sql).toContain(
+      'SELECT "targetResults", "coverageDegraded" FROM "WatchRun"',
+    );
+    expect(sql).toMatch(/LIMIT 0$/);
+  });
+
+  it("reports an unhealthy database when the schema probe fails", async () => {
+    const queryRaw = jest.fn().mockRejectedValue(new Error("missing column"));
+    const repository = makeRepository({ $queryRaw: queryRaw });
+
+    await expect(repository.healthCheck()).resolves.toBe(false);
+    expect(queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it("serializes role families and per-target URL/mode settings into watch JSON", async () => {
