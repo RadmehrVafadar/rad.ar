@@ -830,6 +830,57 @@ describe("PrismaWatchRepository", () => {
       }),
     );
   });
+
+  it("counts matching records without reading any rows", async () => {
+    const watchMatch = { count: jest.fn().mockResolvedValue(8) };
+    const notificationDelivery = { count: jest.fn().mockResolvedValue(3) };
+    const repository = makeRepository({ watchMatch, notificationDelivery });
+    const since = new Date("2026-08-04T12:00:00.000Z");
+
+    await expect(repository.countMatches({ matchedAfter: since })).resolves.toBe(8);
+    await expect(
+      repository.countNotifications({ status: "failed", createdAfter: since }),
+    ).resolves.toBe(3);
+    expect(watchMatch.count).toHaveBeenCalledWith({
+      where: { firstMatchedAt: { gte: since } },
+    });
+    expect(notificationDelivery.count).toHaveBeenCalledWith({
+      where: { status: "failed", createdAt: { gte: since } },
+    });
+  });
+
+  it("returns the same bounded, ordered retry rows without a page count", async () => {
+    const count = jest.fn().mockResolvedValue(11);
+    const findMany = jest.fn().mockResolvedValue([{ id: "retry", providerResponse: null }]);
+    const repository = makeRepository({ notificationDelivery: { count, findMany } });
+    const readyAt = new Date("2026-08-04T12:00:00.000Z");
+    const query = { status: "pending" as const, readyAt, offset: -1, limit: 300 };
+    const items = await repository.listNotificationItems(query);
+
+    expect(count).not.toHaveBeenCalled();
+    expect(items).toMatchObject([{ id: "retry", providerResponse: undefined }]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        status: "pending",
+        AND: [
+          { OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: readyAt } }] },
+          { OR: [{ claimExpiresAt: null }, { claimExpiresAt: { lte: readyAt } }] },
+        ],
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: 0,
+      take: 200,
+    });
+    await expect(repository.listNotifications(query)).resolves.toEqual({
+      items,
+      total: 11,
+      offset: 0,
+      limit: 200,
+    });
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(count).toHaveBeenCalledWith({ where: findMany.mock.calls[0][0].where });
+    expect(findMany).toHaveBeenCalledTimes(2);
+  });
 });
 
 function makeRepository(client: object): PrismaWatchRepository {

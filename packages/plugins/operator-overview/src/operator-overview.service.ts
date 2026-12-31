@@ -91,31 +91,15 @@ export class OperatorOverviewService {
 
   async getOverview(): Promise<OperatorOverview> {
     const generatedAt = new Date();
+    const since = new Date(generatedAt.getTime() - 86_400_000);
     const databaseHealthy = await this.safeDatabaseHealth();
     const watches = databaseHealthy ? await this.safeWatches() : [];
     const [worker, destinationStatuses, recentMatches, failedDeliveries] =
       await Promise.all([
         this.workerHealth(),
         this.secrets.list().catch(() => []),
-        databaseHealthy
-          ? this.repository
-              .listMatches({
-                limit: 1,
-                matchedAfter: new Date(generatedAt.getTime() - 86_400_000),
-              })
-              .then((page) => page.total)
-              .catch(() => 0)
-          : Promise.resolve(0),
-        databaseHealthy
-          ? this.repository
-              .listNotifications({
-                limit: 1,
-                status: "failed",
-                createdAfter: new Date(generatedAt.getTime() - 86_400_000),
-              })
-              .then((page) => page.total)
-              .catch(() => 0)
-          : Promise.resolve(0),
+        databaseHealthy ? this.recentMatchCount(since).catch(() => 0) : 0,
+        databaseHealthy ? this.failedDeliveryCount(since).catch(() => 0) : 0,
       ]);
 
     const coverage = databaseHealthy
@@ -182,6 +166,21 @@ export class OperatorOverviewService {
       },
       generatedAt: generatedAt.toISOString(),
     };
+  }
+
+  private async recentMatchCount(matchedAfter: Date): Promise<number> {
+    if (this.repository.countMatches) {
+      return this.repository.countMatches({ matchedAfter });
+    }
+    return (await this.repository.listMatches({ matchedAfter, limit: 1 })).total;
+  }
+
+  private async failedDeliveryCount(createdAfter: Date): Promise<number> {
+    const query = { status: "failed" as const, createdAfter };
+    if (this.repository.countNotifications) {
+      return this.repository.countNotifications(query);
+    }
+    return (await this.repository.listNotifications({ ...query, limit: 1 })).total;
   }
 
   private async safeDatabaseHealth(): Promise<boolean> {
